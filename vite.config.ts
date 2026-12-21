@@ -12,18 +12,7 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: [
-          'icon.svg',
-          'favicon.ico',
-          'favicon-16x16.png',
-          'favicon-32x32.png',
-          'apple-touch-icon.png',
-          'pwa-192x192.png',
-          'pwa-512x512.png',
-          'pwa-maskable-512x512.png',
-          'og-image.png',
-          'robots.txt',
-        ],
+        includeAssets: ['robots.txt'],
         manifest: {
           id: '/',
           name: 'TallyShop — Pocket Shop & Credit Ledger',
@@ -32,8 +21,14 @@ export default defineConfig(() => {
           theme_color: '#0F5132',
           background_color: '#0F5132',
           display: 'standalone',
+          display_override: ['standalone', 'minimal-ui'],
           orientation: 'portrait-primary',
           lang: 'en',
+          dir: 'ltr',
+          prefer_related_applications: false,
+          launch_handler: {
+            client_mode: 'focus-existing',
+          },
           categories: ['business', 'finance', 'productivity'],
           start_url: '/',
           scope: '/',
@@ -55,6 +50,22 @@ export default defineConfig(() => {
               sizes: '512x512',
               type: 'image/png',
               purpose: 'maskable',
+            },
+          ],
+          screenshots: [
+            {
+              src: '/screenshot-wide.png',
+              sizes: '1280x720',
+              type: 'image/png',
+              form_factor: 'wide',
+              label: 'TallyShop desktop dashboard with sales, cash collected, profit, and 7-day chart',
+            },
+            {
+              src: '/screenshot-mobile.png',
+              sizes: '720x1280',
+              type: 'image/png',
+              form_factor: 'narrow',
+              label: 'TallyShop mobile pocket ledger with quick sale and digital receipts',
             },
           ],
           shortcuts: [
