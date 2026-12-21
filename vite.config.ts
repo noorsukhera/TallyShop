@@ -21,13 +21,43 @@ export default defineConfig(() => {
           theme_color: '#0F5132',
           background_color: '#0F5132',
           display: 'standalone',
-          display_override: ['standalone', 'minimal-ui'],
+          display_override: ['standalone', 'window-controls-overlay', 'minimal-ui'],
           orientation: 'portrait-primary',
           lang: 'en',
           dir: 'ltr',
           prefer_related_applications: false,
+          related_applications: [],
           launch_handler: {
             client_mode: 'focus-existing',
+          },
+          edge_side_panel: {
+            preferred_width: 420,
+          },
+          share_target: {
+            action: '/?tab=catalog',
+            method: 'GET',
+            params: {
+              title: 'title',
+              text: 'text',
+              url: 'url',
+            },
+          },
+          file_handlers: [
+            {
+              action: '/?tab=settings',
+              accept: {
+                'application/json': ['.json'],
+              },
+            },
+          ],
+          protocol_handlers: [
+            {
+              protocol: 'web+tallyshop',
+              url: '/?tab=%s',
+            },
+          ],
+          note_taking: {
+            new_note_url: '/?tab=profit',
           },
           categories: ['business', 'finance', 'productivity'],
           start_url: '/',
@@ -94,7 +124,7 @@ export default defineConfig(() => {
               icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
             },
           ],
-        },
+        } as Record<string, unknown>,
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,jpeg,webp,woff,woff2}'],
           runtimeCaching: [
