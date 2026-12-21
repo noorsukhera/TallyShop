@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="ts-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#146C43"/>
+      <stop offset="100%" stop-color="#0B3D25"/>
+    </linearGradient>
+    <linearGradient id="ts-badge" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1F8A56"/>
+      <stop offset="100%" stop-color="#0F5132"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#ts-bg)"/>
+  <!-- Crisp receipt / ledger slip with notched bottom teeth -->
+  <path
+    d="M142 104
+       C142 90 153 78 168 78
+       H344
+       C359 78 370 90 370 104
+       V416
+       L341 392
+       L313 416
+       L284 392
+       L256 416
+       L228 392
+       L199 416
+       L171 392
+       L142 416
+       Z"
+    fill="#FFFFFF"
+  />
+  <!-- Tally header bar -->
+  <rect x="184" y="138" width="144" height="28" rx="14" fill="#0F5132"/>
+  <!-- Ledger lines -->
+  <rect x="184" y="198" width="102" height="22" rx="11" fill="#0F5132" opacity="0.5"/>
+  <rect x="184" y="246" width="144" height="22" rx="11" fill="#0F5132" opacity="0.28"/>
+  <rect x="184" y="294" width="84" height="22" rx="11" fill="#0F5132" opacity="0.28"/>
+  <!-- Paid checkmark seal -->
+  <circle cx="330" cy="316" r="52" fill="#FFFFFF"/>
+  <circle cx="330" cy="316" r="42" fill="url(#ts-badge)"/>
+  <path
+    d="M311 317 L324 330 L351 302"
+    fill="none"
+    stroke="#FFFFFF"
+    stroke-width="11"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+</svg>
