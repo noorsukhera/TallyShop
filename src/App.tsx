@@ -4,6 +4,7 @@ import { BrandLogo } from './components/BrandLogo';
 import { CatalogView } from './components/CatalogView';
 import { CreditLedgerView } from './components/CreditLedgerView';
 import { GuideView } from './components/GuideView';
+import { LegalPage } from './components/LegalPage';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { OnboardingWizard } from './components/OnboardingWizard';
 import { ProfitView } from './components/ProfitView';
@@ -25,6 +26,14 @@ function getInitialTab(): AppTab {
   if (typeof window === 'undefined') return 'today';
   const param = new URLSearchParams(window.location.search).get('tab');
   return VALID_TABS.includes(param as AppTab) ? (param as AppTab) : 'today';
+}
+
+function getLegalRoute(): 'privacy' | 'terms' | null {
+  if (typeof window === 'undefined') return null;
+  const p = window.location.pathname.replace(/\/+$/, '').toLowerCase();
+  if (p === '/privacy' || p === '/privacy.html') return 'privacy';
+  if (p === '/terms' || p === '/terms.html') return 'terms';
+  return null;
 }
 
 const SIDEBAR_NAV: Array<{
@@ -58,11 +67,14 @@ export default function App() {
   const [showNewSale, setShowNewSale] = useState(false);
   const [selectedSaleId, setSelectedSaleId] = useState<string | null>(null);
   const [creditFocusId, setCreditFocusId] = useState<string | undefined>(undefined);
+  const [legalRoute, setLegalRoute] = useState<'privacy' | 'terms' | null>(getLegalRoute);
   const [sharedCatalog, setSharedCatalog] = useState<SharedCatalogPayload | null>(() =>
     typeof window !== 'undefined' ? decodeCatalogHash(window.location.hash) : null
   );
   const [showSplash, setShowSplash] = useState<boolean>(() =>
-    typeof window !== 'undefined' ? !decodeCatalogHash(window.location.hash) : true
+    typeof window !== 'undefined'
+      ? !decodeCatalogHash(window.location.hash) && !getLegalRoute()
+      : true
   );
   const handleSplashDone = useCallback(() => setShowSplash(false), []);
 
@@ -85,6 +97,18 @@ export default function App() {
     () => store.state.sales.find((s) => s.id === selectedSaleId) ?? null,
     [store.state.sales, selectedSaleId]
   );
+
+  if (legalRoute) {
+    return (
+      <LegalPage
+        mode={legalRoute}
+        onBack={() => {
+          window.history.pushState({}, '', '/');
+          setLegalRoute(null);
+        }}
+      />
+    );
+  }
 
   if (sharedCatalog) {
     const props = payloadToStorefrontProps(sharedCatalog);

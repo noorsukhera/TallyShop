@@ -176,11 +176,19 @@ export const LegalModal: React.FC<LegalModalProps> = ({ tab, onChangeTab, onClos
           )}
         </div>
 
-        <div className="px-5 py-3.5 border-t border-gray-200 bg-gray-50 shrink-0">
+        <div className="px-5 py-3.5 border-t border-gray-200 bg-gray-50 shrink-0 flex items-center gap-2.5">
+          {tab !== 'about' && (
+            <a
+              href={tab === 'privacy' ? '/privacy.html' : '/terms.html'}
+              className="flex-1 min-h-[42px] inline-flex items-center justify-center rounded-xl border border-gray-200 bg-white text-sm font-semibold text-gray-800 hover:bg-gray-100"
+            >
+              Open full page
+            </a>
+          )}
           <button
             type="button"
             onClick={onClose}
-            className="w-full min-h-[42px] rounded-xl bg-[#0F5132] text-white text-sm font-semibold hover:bg-[#0B3D25]"
+            className={`${tab !== 'about' ? 'flex-1' : 'w-full'} min-h-[42px] rounded-xl bg-[#0F5132] text-white text-sm font-semibold hover:bg-[#0B3D25]`}
           >
             Close
           </button>

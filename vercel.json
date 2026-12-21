@@ -17,7 +17,15 @@
   ],
   "rewrites": [
     {
-      "source": "/((?!assets/|src/assets/|api/|sw\\.js$|registerSW\\.js$|workbox-|manifest\\.webmanifest$|robots\\.txt$|privacy\\.html$|terms\\.html$|favicon|apple-touch-icon|pwa-|icon\\.svg$|og-image\\.png$|screenshot-).*)",
+      "source": "/privacy",
+      "destination": "/privacy.html"
+    },
+    {
+      "source": "/terms",
+      "destination": "/terms.html"
+    },
+    {
+      "source": "/((?!assets/|src/assets/|api/|sw\\.js$|registerSW\\.js$|workbox-|manifest\\.webmanifest$|robots\\.txt$|privacy(?:\\.html)?$|terms(?:\\.html)?$|favicon|apple-touch-icon|pwa-|icon\\.svg$|og-image\\.png$|screenshot-).*)",
       "destination": "/index.html"
     }
   ]

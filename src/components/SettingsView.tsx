@@ -346,20 +346,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           >
             About
           </button>
-          <button
-            type="button"
-            onClick={() => setLegalTab('privacy')}
-            className="hover:text-[#0F5132] transition-colors min-h-[36px]"
+          <a
+            href="/privacy.html"
+            className="inline-flex items-center hover:text-[#0F5132] transition-colors min-h-[36px]"
           >
             Privacy Policy
-          </button>
-          <button
-            type="button"
-            onClick={() => setLegalTab('terms')}
-            className="hover:text-[#0F5132] transition-colors min-h-[36px]"
+          </a>
+          <a
+            href="/terms.html"
+            className="inline-flex items-center hover:text-[#0F5132] transition-colors min-h-[36px]"
           >
             Terms of Use
-          </button>
+          </a>
         </div>
       </section>
 
