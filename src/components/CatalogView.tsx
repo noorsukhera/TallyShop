@@ -5,17 +5,9 @@ import { formatMoney, getCurrency } from '../data/currencies';
 import { t } from '../i18n/translations';
 import type { LanguageCode, Product, ShopSettings } from '../types';
 import { compressImageFile, copyToClipboard, encodeCatalogHash } from '../utils/share';
+import { suggestProductImages, type SuggestedImage } from '../utils/imageSearch';
 import { ProductImage } from './ProductImage';
 import { StorefrontView } from './StorefrontView';
-
-interface SuggestedImage {
-  id: string;
-  url: string;
-  thumbUrl: string;
-  title: string;
-  credit: string;
-  license: string;
-}
 
 interface CatalogViewProps {
   settings: ShopSettings;
@@ -340,25 +332,14 @@ const ProductEditorModal: React.FC<ProductEditorModalProps> = ({
     setHasSearched(true);
     setFailedSuggestionIds({});
     try {
-      const res = await fetch('/api/suggest-images', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ query: q, category }),
-      });
-      const data = (await res.json()) as { images?: SuggestedImage[]; error?: string };
-      if (!res.ok) {
-        setSuggestions([]);
-        setSuggestError(data.error || 'Could not load image suggestions right now.');
-        return;
-      }
-      const list = Array.isArray(data.images) ? data.images : [];
+      const list = await suggestProductImages(q, category);
       setSuggestions(list);
       if (list.length === 0) {
         setSuggestError('No matching photos found. Try a simpler product name or upload your own photo.');
       }
     } catch {
       setSuggestions([]);
-      setSuggestError('Could not reach the image search service. You can still upload a photo from your device.');
+      setSuggestError('Could not reach online image search right now. Check your internet connection or upload a photo from your device.');
     } finally {
       setSuggestLoading(false);
     }
