@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { roundMoney } from '../data/currencies';
 import { createSampleShopState, EMPTY_SHOP_STATE } from '../data/seed';
 import type { AppState, Customer, Expense, PaymentMethod, Product, Sale, SaleItem, ShopSettings } from '../types';
-import { generateId, getNextReceiptNumber, getSaleBalance } from '../utils/share';
+import { generateId, getNextReceiptNumber, getSaleBalance, getSaleCost, hasMissingItemCost } from '../utils/share';
 
 const STORAGE_KEY = 'tallyshop_state_v1';
 
@@ -191,7 +191,13 @@ export function useShopStore() {
       customerId: resolvedCustomerId,
       customerName: trimmedName,
       customerPhone: trimmedPhone,
-      items: input.items,
+      items: input.items.map((item) => ({
+        ...item,
+        unitCost:
+          typeof item.unitCost === 'number' && Number.isFinite(item.unitCost)
+            ? roundMoney(Math.max(0, item.unitCost))
+            : undefined,
+      })),
       subtotal,
       discount,
       taxPercent: input.taxPercent,
@@ -403,8 +409,10 @@ export function useShopStore() {
     const expenses = state.expenses ?? [];
     let todaySales = 0;
     let todayCollected = 0;
+    let todayCost = 0;
     let todayExpenses = 0;
     let todayOrders = 0;
+    let todayMissingCostCount = 0;
     let totalOutstanding = 0;
     let openAccounts = 0;
 
@@ -413,7 +421,9 @@ export function useShopStore() {
       const key = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
       if (key === todayKey) {
         todaySales = roundMoney(todaySales + s.total);
+        todayCost = roundMoney(todayCost + getSaleCost(s));
         todayOrders += 1;
+        if (hasMissingItemCost(s)) todayMissingCostCount += 1;
       }
       for (const p of s.payments) {
         const pd = new Date(p.date);
@@ -438,7 +448,7 @@ export function useShopStore() {
     }
 
     // 7-day trend
-    const daily: Array<{ label: string; dateKey: string; total: number; expenses: number }> = [];
+    const daily: Array<{ label: string; dateKey: string; total: number; cost: number; expenses: number }> = [];
     for (let i = 6; i >= 0; i--) {
       const d = new Date();
       d.setDate(d.getDate() - i);
@@ -447,6 +457,7 @@ export function useShopStore() {
         label: d.toLocaleDateString(undefined, { weekday: 'short' }).slice(0, 2),
         dateKey: dk,
         total: 0,
+        cost: 0,
         expenses: 0,
       });
     }
@@ -456,6 +467,7 @@ export function useShopStore() {
       const bucket = daily.find((b) => b.dateKey === dk);
       if (bucket) {
         bucket.total = roundMoney(bucket.total + s.total);
+        bucket.cost = roundMoney(bucket.cost + getSaleCost(s));
       }
     }
     for (const exp of expenses) {
@@ -467,12 +479,18 @@ export function useShopStore() {
       }
     }
 
+    const todayProfit = roundMoney(todaySales - todayCost - todayExpenses);
+    const todayMarginPct = todaySales > 0 ? Math.round((todayProfit / todaySales) * 100) : null;
+
     return {
       todaySales,
       todayCollected,
+      todayCost,
       todayExpenses,
-      todayProfit: roundMoney(todaySales - todayExpenses),
+      todayProfit,
+      todayMarginPct,
       todayOrders,
+      todayMissingCostCount,
       totalOutstanding,
       openAccounts,
       daily,

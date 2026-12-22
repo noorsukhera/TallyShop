@@ -37,6 +37,7 @@ export interface Product {
   id: string;
   name: string;
   price: number;
+  costPrice?: number;
   category: string;
   unit?: string;
   description?: string;
@@ -58,6 +59,7 @@ export interface SaleItem {
   productId?: string;
   name: string;
   unitPrice: number;
+  unitCost?: number;
   quantity: number;
 }
 

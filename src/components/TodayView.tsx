@@ -12,12 +12,15 @@ interface TodayViewProps {
   metrics: {
     todaySales: number;
     todayCollected: number;
+    todayCost: number;
     todayExpenses: number;
     todayProfit: number;
+    todayMarginPct: number | null;
     todayOrders: number;
+    todayMissingCostCount: number;
     totalOutstanding: number;
     openAccounts: number;
-    daily: Array<{ label: string; dateKey: string; total: number; expenses: number }>;
+    daily: Array<{ label: string; dateKey: string; total: number; cost: number; expenses: number }>;
   };
   customerSummaries: Map<string, { balance: number; totalSpent: number; orders: number; lastDate: string | null }>;
   hasProducts?: boolean;
@@ -203,7 +206,22 @@ export const TodayView: React.FC<TodayViewProps> = ({
           onClick={onOpenProfit}
           className="p-4 sm:p-5 text-start hover:bg-gray-50 transition-colors"
         >
-          <div className="text-xs font-medium text-gray-500">{t(lang, 'net_profit_today')}</div>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-gray-500">{t(lang, 'net_profit_today')}</span>
+            {metrics.todayMarginPct !== null && (
+              <span
+                className={`text-[11px] font-mono font-semibold tabular-nums ${
+                  metrics.todayMissingCostCount > 0 && metrics.todayCost === 0
+                    ? 'text-amber-700'
+                    : metrics.todayProfit >= 0
+                    ? 'text-emerald-700'
+                    : 'text-red-700'
+                }`}
+              >
+                {metrics.todayMarginPct}%
+              </span>
+            )}
+          </div>
           <div
             className={`mt-1.5 text-xl sm:text-2xl font-semibold font-mono tabular-nums tracking-tight ${
               metrics.todayProfit >= 0 ? 'text-emerald-700' : 'text-red-700'
@@ -211,8 +229,20 @@ export const TodayView: React.FC<TodayViewProps> = ({
           >
             {formatMoney(metrics.todayProfit, cur)}
           </div>
-          <div className="mt-1 text-xs text-gray-500">
-            {t(lang, 'expenses_label')}: <span className="font-mono tabular-nums">{formatMoney(metrics.todayExpenses, cur)}</span>
+          <div className="mt-1 text-xs text-gray-500 truncate">
+            {metrics.todayCost > 0 ? (
+              <>
+                {t(lang, 'item_cost_short')}: <span className="font-mono tabular-nums">{formatMoney(metrics.todayCost, cur)}</span> · {t(lang, 'expenses_label')}: <span className="font-mono tabular-nums">{formatMoney(metrics.todayExpenses, cur)}</span>
+              </>
+            ) : metrics.todayOrders > 0 && metrics.todayMissingCostCount > 0 ? (
+              <span className="text-amber-700">
+                {t(lang, 'no_item_cost_short')} · {t(lang, 'expenses_label')}: <span className="font-mono tabular-nums">{formatMoney(metrics.todayExpenses, cur)}</span>
+              </span>
+            ) : (
+              <>
+                {t(lang, 'expenses_label')}: <span className="font-mono tabular-nums">{formatMoney(metrics.todayExpenses, cur)}</span>
+              </>
+            )}
           </div>
         </button>
       </section>

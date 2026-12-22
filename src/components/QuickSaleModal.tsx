@@ -29,7 +29,9 @@ export const QuickSaleModal: React.FC<QuickSaleModalProps> = ({
   const [items, setItems] = useState<SaleItem[]>([]);
   const [customName, setCustomName] = useState('');
   const [customPrice, setCustomPrice] = useState('');
+  const [customCost, setCustomCost] = useState('');
   const [customQty, setCustomQty] = useState('1');
+  const [editingCostIdx, setEditingCostIdx] = useState<number | null>(null);
 
   const [selectedCustomerId, setSelectedCustomerId] = useState('');
   const [customerName, setCustomerName] = useState('');
@@ -62,6 +64,13 @@ export const QuickSaleModal: React.FC<QuickSaleModalProps> = ({
   }, [payMode, total, depositInput]);
 
   const balanceDue = Math.max(0, roundMoney(total - amountPaid));
+  const totalCost = useMemo(
+    () => roundMoney(items.reduce((sum, item) => sum + Math.max(0, item.unitCost ?? 0) * item.quantity, 0)),
+    [items]
+  );
+  const hasAnyMissingCost = items.some((i) => i.unitCost === undefined || i.unitCost === null);
+  const estProfit = roundMoney(total - totalCost);
+  const estMarginPct = total > 0 ? Math.round((estProfit / total) * 100) : null;
 
   const addCatalogItem = (product: Product) => {
     setError('');
@@ -70,7 +79,16 @@ export const QuickSaleModal: React.FC<QuickSaleModalProps> = ({
       if (idx >= 0) {
         return prev.map((i, k) => (k === idx ? { ...i, quantity: i.quantity + 1 } : i));
       }
-      return [...prev, { productId: product.id, name: product.name, unitPrice: product.price, quantity: 1 }];
+      return [
+        ...prev,
+        {
+          productId: product.id,
+          name: product.name,
+          unitPrice: product.price,
+          unitCost: typeof product.costPrice === 'number' ? product.costPrice : undefined,
+          quantity: 1,
+        },
+      ];
     });
   };
 
@@ -82,12 +100,42 @@ export const QuickSaleModal: React.FC<QuickSaleModalProps> = ({
       setError('Enter a valid price above 0.');
       return;
     }
+    const parsedCost = customCost.trim() === '' ? undefined : Number(customCost);
+    if (parsedCost !== undefined && (!Number.isFinite(parsedCost) || parsedCost < 0)) {
+      setError('Enter a valid item cost (0 or higher), or leave it blank.');
+      return;
+    }
     const name = customName.trim() || 'Quick Item';
     setError('');
-    setItems((prev) => [...prev, { name, unitPrice: roundMoney(price), quantity: qty }]);
+    setItems((prev) => [
+      ...prev,
+      {
+        name,
+        unitPrice: roundMoney(price),
+        unitCost: parsedCost !== undefined ? roundMoney(parsedCost) : undefined,
+        quantity: qty,
+      },
+    ]);
     setCustomName('');
     setCustomPrice('');
+    setCustomCost('');
     setCustomQty('1');
+  };
+
+  const updateItemCost = (index: number, raw: string) => {
+    const cleaned = raw.trim();
+    const parsed = cleaned === '' ? undefined : Number(cleaned);
+    setItems((prev) =>
+      prev.map((item, idx) =>
+        idx === index
+          ? {
+              ...item,
+              unitCost:
+                parsed !== undefined && Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined,
+            }
+          : item
+      )
+    );
   };
 
   const updateQty = (index: number, delta: number) => {
@@ -223,18 +271,18 @@ export const QuickSaleModal: React.FC<QuickSaleModalProps> = ({
             )
           ) : (
             <form onSubmit={addCustomItem} className="grid grid-cols-12 gap-2.5 items-end">
-              <div className="col-span-12 sm:col-span-5">
+              <div className="col-span-12 sm:col-span-6">
                 <label className="block text-xs font-medium text-gray-600 mb-1">Item or service</label>
                 <input
                   type="text"
                   value={customName}
                   onChange={(e) => setCustomName(e.target.value)}
-                  placeholder="e.g. Custom cake, haircut"
+                  placeholder="e.g. Custom suit, cake, haircut"
                   className="w-full min-h-[42px] px-3 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0F5132]/25 focus:border-[#0F5132]"
                 />
               </div>
               <div className="col-span-6 sm:col-span-3">
-                <label className="block text-xs font-medium text-gray-600 mb-1">Price ({currencySymbol})</label>
+                <label className="block text-xs font-medium text-gray-600 mb-1">Selling price ({currencySymbol})</label>
                 <input
                   type="number"
                   step="any"
@@ -245,7 +293,7 @@ export const QuickSaleModal: React.FC<QuickSaleModalProps> = ({
                   className="w-full min-h-[42px] px-3 text-sm font-mono tabular-nums border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0F5132]/25 focus:border-[#0F5132]"
                 />
               </div>
-              <div className="col-span-3 sm:col-span-2">
+              <div className="col-span-6 sm:col-span-3">
                 <label className="block text-xs font-medium text-gray-600 mb-1">Qty</label>
                 <input
                   type="number"
@@ -256,7 +304,21 @@ export const QuickSaleModal: React.FC<QuickSaleModalProps> = ({
                   className="w-full min-h-[42px] px-3 text-sm font-mono tabular-nums border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0F5132]/25 focus:border-[#0F5132]"
                 />
               </div>
-              <div className="col-span-3 sm:col-span-2">
+              <div className="col-span-8 sm:col-span-9">
+                <label className="block text-xs font-medium text-gray-600 mb-1">
+                  Item / making cost ({currencySymbol}, optional)
+                </label>
+                <input
+                  type="number"
+                  step="any"
+                  min="0"
+                  value={customCost}
+                  onChange={(e) => setCustomCost(e.target.value)}
+                  placeholder="Purchase, fabric, or material cost per unit"
+                  className="w-full min-h-[42px] px-3 text-sm font-mono tabular-nums border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0F5132]/25 focus:border-[#0F5132]"
+                />
+              </div>
+              <div className="col-span-4 sm:col-span-3">
                 <button
                   type="submit"
                   className="w-full min-h-[42px] rounded-lg bg-gray-900 text-white text-sm font-medium hover:bg-gray-800"
@@ -271,37 +333,74 @@ export const QuickSaleModal: React.FC<QuickSaleModalProps> = ({
           {items.length > 0 && (
             <div className="border border-gray-200 rounded-xl divide-y divide-gray-100">
               {items.map((item, idx) => (
-                <div key={`${item.productId ?? 'custom'}-${idx}`} className="px-3.5 py-2.5 flex items-center justify-between gap-3">
-                  <div className="min-w-0 flex-1">
-                    <div className="text-sm font-medium text-gray-900 truncate">{item.name}</div>
-                    <div className="text-xs font-mono text-gray-500 tabular-nums">
-                      {formatMoney(item.unitPrice, cur)} each
+                <div key={`${item.productId ?? 'custom'}-${idx}`} className="px-3.5 py-2.5 space-y-2">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0 flex-1">
+                      <div className="text-sm font-medium text-gray-900 truncate">{item.name}</div>
+                      <div className="text-xs font-mono text-gray-500 tabular-nums flex items-center gap-2 flex-wrap">
+                        <span>{formatMoney(item.unitPrice, cur)} each</span>
+                        <button
+                          type="button"
+                          onClick={() => setEditingCostIdx(editingCostIdx === idx ? null : idx)}
+                          className={`font-sans text-[11px] font-medium hover:underline ${
+                            typeof item.unitCost === 'number' ? 'text-emerald-700' : 'text-amber-700'
+                          }`}
+                        >
+                          {typeof item.unitCost === 'number'
+                            ? `Cost ${formatMoney(item.unitCost, cur)}`
+                            : '+ Add cost'}
+                        </button>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => updateQty(idx, -1)}
+                        aria-label="Decrease quantity"
+                        className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-md border border-gray-200 text-gray-700 hover:bg-gray-50"
+                      >
+                        {item.quantity === 1 ? <Trash2 className="w-3.5 h-3.5" /> : <Minus className="w-3.5 h-3.5" />}
+                      </button>
+                      <span className="w-6 text-center text-sm font-mono font-semibold tabular-nums">
+                        {item.quantity}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => updateQty(idx, 1)}
+                        aria-label="Increase quantity"
+                        className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-md border border-gray-200 text-gray-700 hover:bg-gray-50"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    <div className="w-20 text-right text-sm font-mono font-semibold tabular-nums shrink-0">
+                      {formatMoney(item.unitPrice * item.quantity, cur)}
                     </div>
                   </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => updateQty(idx, -1)}
-                      aria-label="Decrease quantity"
-                      className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-md border border-gray-200 text-gray-700 hover:bg-gray-50"
-                    >
-                      {item.quantity === 1 ? <Trash2 className="w-3.5 h-3.5" /> : <Minus className="w-3.5 h-3.5" />}
-                    </button>
-                    <span className="w-6 text-center text-sm font-mono font-semibold tabular-nums">
-                      {item.quantity}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => updateQty(idx, 1)}
-                      aria-label="Increase quantity"
-                      className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-md border border-gray-200 text-gray-700 hover:bg-gray-50"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                  <div className="w-20 text-right text-sm font-mono font-semibold tabular-nums shrink-0">
-                    {formatMoney(item.unitPrice * item.quantity, cur)}
-                  </div>
+
+                  {editingCostIdx === idx && (
+                    <div className="flex items-center gap-2 bg-gray-50 border border-gray-200 rounded-lg px-2.5 py-2">
+                      <label className="text-[11px] font-medium text-gray-600 whitespace-nowrap">
+                        Unit cost ({currencySymbol}):
+                      </label>
+                      <input
+                        type="number"
+                        step="any"
+                        min="0"
+                        value={typeof item.unitCost === 'number' ? String(item.unitCost) : ''}
+                        onChange={(e) => updateItemCost(idx, e.target.value)}
+                        placeholder="0.00"
+                        className="w-28 min-h-[32px] px-2 text-xs font-mono tabular-nums bg-white border border-gray-200 rounded-md focus:outline-none focus:ring-2 focus:ring-[#0F5132]/25 focus:border-[#0F5132]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setEditingCostIdx(null)}
+                        className="ms-auto text-xs font-semibold text-[#0F5132] px-2 min-h-[32px]"
+                      >
+                        Done
+                      </button>
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
@@ -442,7 +541,7 @@ export const QuickSaleModal: React.FC<QuickSaleModalProps> = ({
 
         {/* Sticky footer total & CTA */}
         <div className="px-5 py-4 border-t border-gray-200 bg-gray-50 flex items-center justify-between gap-4 shrink-0">
-          <div>
+          <div className="min-w-0">
             <div className="text-xs text-gray-500">
               {balanceDue > 0 ? `Balance due ${formatMoney(balanceDue, cur)}` : 'Total due'}
               {taxAmount > 0 ? ` · incl. ${taxPercent}% tax` : ''}
@@ -450,6 +549,21 @@ export const QuickSaleModal: React.FC<QuickSaleModalProps> = ({
             <div className="text-xl font-mono font-bold text-gray-900 tabular-nums">
               {formatMoney(total, cur)}
             </div>
+            {items.length > 0 && (
+              <div
+                className={`text-[11px] font-medium ${
+                  totalCost > 0
+                    ? estProfit >= 0
+                      ? 'text-emerald-700'
+                      : 'text-red-700'
+                    : 'text-amber-700'
+                }`}
+              >
+                {totalCost > 0
+                  ? `Profit ${formatMoney(estProfit, cur)}${estMarginPct !== null ? ` (${estMarginPct}%)` : ''}${hasAnyMissingCost ? ' · partial cost' : ''}`
+                  : 'No item cost set yet'}
+              </div>
+            )}
           </div>
           <button
             type="button"

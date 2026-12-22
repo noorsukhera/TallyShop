@@ -3,15 +3,16 @@ import { FileSpreadsheet, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import { formatMoney, getCurrency, roundMoney } from '../data/currencies';
 import { t } from '../i18n/translations';
 import type { Expense, ExpenseCategory, PaymentMethod, Sale, ShopSettings } from '../types';
-import { exportProfitCSV, formatShortDate } from '../utils/share';
+import { exportProfitCSV, formatShortDate, getSaleCost, hasMissingItemCost } from '../utils/share';
 
 interface ProfitViewProps {
   settings: ShopSettings;
   sales: Sale[];
   expenses: Expense[];
-  daily: Array<{ label: string; dateKey: string; total: number; expenses: number }>;
+  daily: Array<{ label: string; dateKey: string; total: number; cost: number; expenses: number }>;
   onSaveExpense: (expense: Omit<Expense, 'id'> & { id?: string }) => void;
   onDeleteExpense: (id: string) => void;
+  onOpenCatalog?: () => void;
 }
 
 type DateRange = 'today' | '7d' | '30d' | 'all';
@@ -52,6 +53,7 @@ export const ProfitView: React.FC<ProfitViewProps> = ({
   daily,
   onSaveExpense,
   onDeleteExpense,
+  onOpenCatalog,
 }) => {
   const [range, setRange] = useState<DateRange>('30d');
   const [search, setSearch] = useState('');
@@ -76,11 +78,20 @@ export const ProfitView: React.FC<ProfitViewProps> = ({
     () => roundMoney(rangedSales.reduce((sum, s) => sum + s.total, 0)),
     [rangedSales]
   );
+  const totalItemCosts = useMemo(
+    () => roundMoney(rangedSales.reduce((sum, s) => sum + getSaleCost(s), 0)),
+    [rangedSales]
+  );
   const totalExpenses = useMemo(
     () => roundMoney(rangedExpenses.reduce((sum, e) => sum + e.amount, 0)),
     [rangedExpenses]
   );
-  const netProfit = roundMoney(revenue - totalExpenses);
+  const missingCostCount = useMemo(
+    () => rangedSales.filter((s) => hasMissingItemCost(s)).length,
+    [rangedSales]
+  );
+  const totalCosts = roundMoney(totalItemCosts + totalExpenses);
+  const netProfit = roundMoney(revenue - totalCosts);
   const marginPct = revenue > 0 ? Math.round((netProfit / revenue) * 100) : null;
 
   const categoryTotals = useMemo(() => {
@@ -113,7 +124,7 @@ export const ProfitView: React.FC<ProfitViewProps> = ({
   }, [rangedExpenses, categoryFilter, search]);
 
   const maxBar = useMemo(
-    () => Math.max(...daily.map((d) => Math.max(d.total, d.expenses)), 1),
+    () => Math.max(...daily.map((d) => Math.max(d.total, d.cost + d.expenses)), 1),
     [daily]
   );
 
@@ -182,11 +193,13 @@ export const ProfitView: React.FC<ProfitViewProps> = ({
         </div>
 
         <div className="p-4 sm:p-5">
-          <div className="text-xs font-medium text-gray-500">{t(lang, 'expenses_label')}</div>
+          <div className="text-xs font-medium text-gray-500">{t(lang, 'costs_expenses_label')}</div>
           <div className="mt-1.5 text-xl sm:text-2xl font-semibold text-amber-800 font-mono tabular-nums tracking-tight">
-            {formatMoney(totalExpenses, cur)}
+            {formatMoney(totalCosts, cur)}
           </div>
-          <div className="mt-1 text-xs text-gray-500">{rangedExpenses.length} entries</div>
+          <div className="mt-1 text-xs text-gray-500 truncate">
+            {t(lang, 'item_cost_short')}: {formatMoney(totalItemCosts, cur)} · {t(lang, 'expenses_label')}: {formatMoney(totalExpenses, cur)}
+          </div>
         </div>
 
         <div className="p-4 sm:p-5">
@@ -201,20 +214,49 @@ export const ProfitView: React.FC<ProfitViewProps> = ({
             {formatMoney(netProfit, cur)}
           </div>
           <div className="mt-1 text-xs text-gray-500">
-            {t(lang, 'revenue')} − {t(lang, 'expenses_label')}
+            {t(lang, 'revenue')} − {t(lang, 'item_cost_short')} − {t(lang, 'expenses_label')}
           </div>
         </div>
 
         <div className="p-4 sm:p-5">
           <div className="text-xs font-medium text-gray-500">{t(lang, 'profit_margin')}</div>
-          <div className="mt-1.5 text-xl sm:text-2xl font-semibold text-gray-900 font-mono tabular-nums tracking-tight">
+          <div
+            className={`mt-1.5 text-xl sm:text-2xl font-semibold font-mono tabular-nums tracking-tight ${
+              missingCostCount > 0 && totalItemCosts === 0
+                ? 'text-amber-700'
+                : netProfit >= 0
+                ? 'text-gray-900'
+                : 'text-red-700'
+            }`}
+          >
             {marginPct === null ? '—' : `${marginPct}%`}
           </div>
-          <div className="mt-1 text-xs text-gray-500">
-            {netProfit >= 0 ? t(lang, 'net_profit') : t(lang, 'net_loss')}
+          <div className={`mt-1 text-xs ${missingCostCount > 0 ? 'text-amber-700' : 'text-gray-500'}`}>
+            {missingCostCount > 0
+              ? `${missingCostCount} ${missingCostCount === 1 ? t(lang, 'order_word') : t(lang, 'orders_word')} missing cost`
+              : netProfit >= 0
+              ? t(lang, 'net_profit')
+              : t(lang, 'net_loss')}
           </div>
         </div>
       </section>
+
+      {missingCostCount > 0 && (
+        <div className="bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <p className="text-xs text-amber-900 leading-relaxed">
+            <strong>{missingCostCount} {missingCostCount === 1 ? 'sale has' : 'sales have'} no item cost set</strong> — so profit margin can look like 100%. Add purchase, fabric, or making cost per item in Catalog or during Quick Sale (or record supplier purchases below).
+          </p>
+          {onOpenCatalog && (
+            <button
+              type="button"
+              onClick={onOpenCatalog}
+              className="min-h-[36px] px-3.5 rounded-lg bg-white border border-amber-300 text-xs font-semibold text-amber-900 hover:bg-amber-100/60 whitespace-nowrap shrink-0 self-start sm:self-auto"
+            >
+              Add item costs
+            </button>
+          )}
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left: Recorded Expenses list */}
@@ -300,13 +342,14 @@ export const ProfitView: React.FC<ProfitViewProps> = ({
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-2.5 h-2.5 rounded-sm bg-amber-600/75" />
-                {t(lang, 'expenses_label')}
+                {t(lang, 'costs_expenses_label')}
               </span>
             </div>
             <div className="mt-4 h-36 flex items-end justify-between gap-2">
               {daily.map((day) => {
+                const dayCostTotal = roundMoney(day.cost + day.expenses);
                 const revPct = day.total > 0 ? Math.max(8, Math.round((day.total / maxBar) * 100)) : 3;
-                const expPct = day.expenses > 0 ? Math.max(8, Math.round((day.expenses / maxBar) * 100)) : 3;
+                const expPct = dayCostTotal > 0 ? Math.max(8, Math.round((dayCostTotal / maxBar) * 100)) : 3;
                 return (
                   <div key={day.dateKey} className="flex-1 flex flex-col items-center gap-1.5 h-full justify-end">
                     <div className="w-full flex items-end justify-center gap-0.5 h-full">
@@ -316,8 +359,8 @@ export const ProfitView: React.FC<ProfitViewProps> = ({
                         style={{ height: `${revPct}%` }}
                       />
                       <div
-                        title={`${t(lang, 'expenses_label')}: ${formatMoney(day.expenses, cur)}`}
-                        className={`w-2.5 sm:w-3 rounded-t-sm ${day.expenses > 0 ? 'bg-amber-600/75' : 'bg-gray-100'}`}
+                        title={`${t(lang, 'costs_expenses_label')}: ${formatMoney(dayCostTotal, cur)}`}
+                        className={`w-2.5 sm:w-3 rounded-t-sm ${dayCostTotal > 0 ? 'bg-amber-600/75' : 'bg-gray-100'}`}
                         style={{ height: `${expPct}%` }}
                       />
                     </div>

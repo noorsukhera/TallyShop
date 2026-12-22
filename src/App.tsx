@@ -317,6 +317,7 @@ export default function App() {
               daily={store.metrics.daily}
               onSaveExpense={store.upsertExpense}
               onDeleteExpense={store.deleteExpense}
+              onOpenCatalog={() => setActiveTab('catalog')}
             />
           )}
 

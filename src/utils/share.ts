@@ -28,6 +28,16 @@ export function getSaleBalance(sale: Sale): number {
   return Math.max(0, roundMoney(sale.total - sale.amountPaid));
 }
 
+export function getSaleCost(sale: Sale): number {
+  return roundMoney(
+    sale.items.reduce((sum, item) => sum + Math.max(0, item.unitCost ?? 0) * item.quantity, 0)
+  );
+}
+
+export function hasMissingItemCost(sale: Sale): boolean {
+  return sale.items.some((item) => item.unitCost === undefined || item.unitCost === null);
+}
+
 export function formatShortDate(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
@@ -214,23 +224,25 @@ export function exportProfitCSV(
     return str;
   };
   const revenue = roundMoney(sales.reduce((sum, s) => sum + s.total, 0));
+  const totalItemCosts = roundMoney(sales.reduce((sum, s) => sum + getSaleCost(s), 0));
   const totalExpenses = roundMoney(expenses.reduce((sum, e) => sum + e.amount, 0));
-  const netProfit = roundMoney(revenue - totalExpenses);
+  const netProfit = roundMoney(revenue - totalItemCosts - totalExpenses);
 
   const lines: string[] = [
     ['Summary', 'Amount', 'Currency'].join(','),
     ['Total Revenue', revenue.toFixed(2), shop.currencyCode].join(','),
-    ['Total Expenses', totalExpenses.toFixed(2), shop.currencyCode].join(','),
+    ['Total Item Costs (COGS)', totalItemCosts.toFixed(2), shop.currencyCode].join(','),
+    ['Total Operating Expenses', totalExpenses.toFixed(2), shop.currencyCode].join(','),
     ['Net Profit', netProfit.toFixed(2), shop.currencyCode].join(','),
     '',
-    ['Date', 'Type', 'Title / Receipt', 'Category / Customer', 'Method', 'Amount', 'Note'].join(','),
+    ['Date', 'Type', 'Title / Receipt', 'Category / Customer', 'Method', 'Amount', 'Item Cost', 'Note'].join(','),
     ...sales.map((s) =>
-      [formatDateTime(s.date), 'Sale', s.receiptNumber, s.customerName, s.payments[0]?.method ?? 'unpaid', s.total.toFixed(2), s.note ?? '']
+      [formatDateTime(s.date), 'Sale', s.receiptNumber, s.customerName, s.payments[0]?.method ?? 'unpaid', s.total.toFixed(2), getSaleCost(s).toFixed(2), s.note ?? '']
         .map(escapeCsv)
         .join(',')
     ),
     ...expenses.map((e) =>
-      [formatDateTime(e.date), 'Expense', e.title, e.category, e.method, (-e.amount).toFixed(2), e.note ?? '']
+      [formatDateTime(e.date), 'Expense', e.title, e.category, e.method, (-e.amount).toFixed(2), '0.00', e.note ?? '']
         .map(escapeCsv)
         .join(',')
     ),

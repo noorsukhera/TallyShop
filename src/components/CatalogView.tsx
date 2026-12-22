@@ -220,13 +220,29 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                   <p className="mt-1 text-xs text-gray-600 line-clamp-2">{product.description}</p>
                 )}
                 <div className="mt-auto pt-4 flex items-center justify-between gap-3">
-                  <span className="text-base font-mono font-bold text-gray-900 tabular-nums">
-                    {formatMoney(product.price, settings.currencyCode)}
-                  </span>
+                  <div className="min-w-0">
+                    <span className="block text-base font-mono font-bold text-gray-900 tabular-nums">
+                      {formatMoney(product.price, settings.currencyCode)}
+                    </span>
+                    {typeof product.costPrice === 'number' && product.costPrice >= 0 ? (
+                      <span
+                        className={`block text-[11px] font-mono tabular-nums truncate ${
+                          product.price >= product.costPrice ? 'text-emerald-700' : 'text-red-700'
+                        }`}
+                      >
+                        Cost {formatMoney(product.costPrice, settings.currencyCode)}
+                        {product.price > 0
+                          ? ` · ${Math.round(((product.price - product.costPrice) / product.price) * 100)}%`
+                          : ''}
+                      </span>
+                    ) : (
+                      <span className="block text-[11px] text-amber-700/80">No cost set</span>
+                    )}
+                  </div>
                   <button
                     type="button"
                     onClick={() => setEditing(product)}
-                    className="inline-flex items-center gap-1.5 min-h-[38px] px-3 rounded-lg border border-gray-200 text-xs font-medium text-gray-700 hover:bg-gray-50"
+                    className="inline-flex items-center gap-1.5 min-h-[38px] px-3 rounded-lg border border-gray-200 text-xs font-medium text-gray-700 hover:bg-gray-50 shrink-0"
                   >
                     <Pencil className="w-3.5 h-3.5" />
                     {t(lang, 'edit')}
@@ -289,6 +305,9 @@ const ProductEditorModal: React.FC<ProductEditorModalProps> = ({
 }) => {
   const [name, setName] = useState(initial?.name ?? '');
   const [price, setPrice] = useState(initial ? String(initial.price) : '');
+  const [costPrice, setCostPrice] = useState(
+    initial && typeof initial.costPrice === 'number' ? String(initial.costPrice) : ''
+  );
   const [category, setCategory] = useState(initial?.category ?? 'General');
   const [unit, setUnit] = useState(initial?.unit ?? '');
   const [description, setDescription] = useState(initial?.description ?? '');
@@ -358,10 +377,16 @@ const ProductEditorModal: React.FC<ProductEditorModalProps> = ({
       setError('Enter a valid price greater than 0.');
       return;
     }
+    const numericCost = costPrice.trim() === '' ? undefined : Number(costPrice);
+    if (numericCost !== undefined && (!Number.isFinite(numericCost) || numericCost < 0)) {
+      setError('Enter a valid item cost (0 or higher), or leave it blank.');
+      return;
+    }
     onSave({
       id: initial?.id,
       name: name.trim(),
       price: numericPrice,
+      costPrice: numericCost,
       category: category.trim() || 'General',
       unit: unit.trim() || undefined,
       description: description.trim() || undefined,
@@ -370,6 +395,12 @@ const ProductEditorModal: React.FC<ProductEditorModalProps> = ({
       active: true,
     });
   };
+
+  const parsedPrice = Number(price);
+  const hasCostInput = costPrice.trim() !== '' && Number.isFinite(Number(costPrice)) && Number(costPrice) >= 0;
+  const parsedCost = hasCostInput ? Number(costPrice) : 0;
+  const previewProfit = Number.isFinite(parsedPrice) && parsedPrice > 0 && hasCostInput ? parsedPrice - parsedCost : null;
+  const previewMargin = previewProfit !== null && parsedPrice > 0 ? Math.round((previewProfit / parsedPrice) * 100) : null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/45 p-0 sm:p-4">
@@ -509,32 +540,70 @@ const ProductEditorModal: React.FC<ProductEditorModalProps> = ({
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-medium text-gray-600 mb-1">Price ({symbol})</label>
-              <input
-                type="number"
-                step="any"
-                min="0"
-                value={price}
-                onChange={(e) => setPrice(e.target.value)}
-                placeholder="0.00"
-                className="w-full min-h-[42px] px-3 text-sm font-mono tabular-nums border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0F5132]/25 focus:border-[#0F5132]"
-              />
+          <div className="space-y-2">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-medium text-gray-600 mb-1">
+                  Selling price ({symbol})
+                </label>
+                <input
+                  type="number"
+                  step="any"
+                  min="0"
+                  value={price}
+                  onChange={(e) => setPrice(e.target.value)}
+                  placeholder="0.00"
+                  className="w-full min-h-[42px] px-3 text-sm font-mono tabular-nums border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0F5132]/25 focus:border-[#0F5132]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-gray-600 mb-1">
+                  Item cost ({symbol})
+                </label>
+                <input
+                  type="number"
+                  step="any"
+                  min="0"
+                  value={costPrice}
+                  onChange={(e) => setCostPrice(e.target.value)}
+                  placeholder="Purchase / making cost"
+                  className="w-full min-h-[42px] px-3 text-sm font-mono tabular-nums border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0F5132]/25 focus:border-[#0F5132]"
+                />
+              </div>
             </div>
+            {previewProfit !== null && previewMargin !== null ? (
+              <p
+                className={`text-xs font-medium px-3 py-1.5 rounded-lg border ${
+                  previewProfit >= 0
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                    : 'bg-red-50 border-red-200 text-red-700'
+                }`}
+              >
+                Profit per unit:{' '}
+                <span className="font-mono font-semibold tabular-nums">
+                  {formatMoney(previewProfit, currencyCode)}
+                </span>{' '}
+                · Margin:{' '}
+                <span className="font-mono font-semibold tabular-nums">{previewMargin}%</span>
+              </p>
+            ) : (
+              <p className="text-[11px] text-gray-500">
+                Add purchase, material, or making cost so Profit shows your real margin instead of 100%.
+              </p>
+            )}
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-medium text-gray-600 mb-1">Unit (optional)</label>
               <input
                 type="text"
                 value={unit}
                 onChange={(e) => setUnit(e.target.value)}
-                placeholder="e.g. box, kg, hr"
+                placeholder="e.g. box, kg, suit, hr"
                 className="w-full min-h-[42px] px-3 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0F5132]/25 focus:border-[#0F5132]"
               />
             </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3 items-end">
             <div>
               <label className="block text-xs font-medium text-gray-600 mb-1">Category</label>
               <input
@@ -545,6 +614,9 @@ const ProductEditorModal: React.FC<ProductEditorModalProps> = ({
                 className="w-full min-h-[42px] px-3 text-sm border border-gray-200 rounded-lg"
               />
             </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 items-end">
             <div>
               <label className="flex items-center gap-2 text-xs text-gray-600 mb-1.5 cursor-pointer">
                 <input
