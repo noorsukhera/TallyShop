@@ -1,5 +1,5 @@
 import { formatMoney, roundMoney } from '../data/currencies';
-import type { Customer, PaymentStatus, Product, Sale, SharedCatalogPayload, ShopSettings } from '../types';
+import type { Customer, PaymentStatus, Product, Sale, SharedCatalogPayload, SharedOrderPayload, ShopSettings } from '../types';
 
 export function generateId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
@@ -32,6 +32,17 @@ export function getSaleCost(sale: Sale): number {
   return roundMoney(
     sale.items.reduce((sum, item) => sum + Math.max(0, item.unitCost ?? 0) * item.quantity, 0)
   );
+}
+
+export function getSaleNetRevenue(sale: Sale): number {
+  return Math.max(0, roundMoney(sale.total - (sale.taxAmount || 0)));
+}
+
+export function getLocalDateInputValue(date: Date = new Date()): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
 }
 
 export function hasMissingItemCost(sale: Sale): boolean {
@@ -177,6 +188,53 @@ export function decodeCatalogHash(hash: string): SharedCatalogPayload | null {
   }
 }
 
+export function encodeOrderHash(payload: SharedOrderPayload): string {
+  const json = JSON.stringify(payload);
+  const bytes = new TextEncoder().encode(json);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  const base64 = btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return `#order=${base64}`;
+}
+
+export function decodeOrderHash(rawInput: string): SharedOrderPayload | null {
+  if (!rawInput) return null;
+  try {
+    const markerIdx = rawInput.indexOf('#order=');
+    const encoded = markerIdx >= 0 ? rawInput.slice(markerIdx + '#order='.length) : rawInput.trim();
+    if (!encoded) return null;
+    const raw = encoded.replace(/-/g, '+').replace(/_/g, '/').split('&')[0];
+    const padded = raw + '='.repeat((4 - (raw.length % 4)) % 4);
+    const binary = atob(padded);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    const parsed = JSON.parse(new TextDecoder().decode(bytes)) as SharedOrderPayload;
+    if (!parsed || !Array.isArray(parsed.items) || parsed.items.length === 0) return null;
+    const validItems = parsed.items.filter(
+      (i) => i && typeof i.name === 'string' && Number.isFinite(i.price) && i.price >= 0 && Number.isFinite(i.qty) && i.qty > 0
+    );
+    if (validItems.length === 0) return null;
+    return {
+      s: typeof parsed.s === 'string' ? parsed.s.slice(0, 80) : undefined,
+      n: typeof parsed.n === 'string' && parsed.n.trim() ? parsed.n.trim().slice(0, 80) : 'Walk-in Customer',
+      t: typeof parsed.t === 'string' && parsed.t.trim() ? parsed.t.trim().slice(0, 200) : undefined,
+      c: typeof parsed.c === 'string' ? parsed.c : 'USD',
+      items: validItems.slice(0, 50).map((i) => ({
+        id: typeof i.id === 'string' ? i.id : undefined,
+        name: i.name.slice(0, 80),
+        price: roundMoney(i.price),
+        qty: Math.max(1, Math.round(i.qty)),
+      })),
+    };
+  } catch {
+    return null;
+  }
+}
+
 export function exportSalesCSV(sales: Sale[], shop: ShopSettings): void {
   const headers = ['Receipt', 'Date', 'Customer', 'Phone', 'Items', 'Subtotal', 'Discount', 'Tax', 'Total', 'Paid', 'Balance', 'Status', 'Note'];
   const escapeCsv = (val: string | number) => {
@@ -223,14 +281,16 @@ export function exportProfitCSV(
     }
     return str;
   };
-  const revenue = roundMoney(sales.reduce((sum, s) => sum + s.total, 0));
+  const revenue = roundMoney(sales.reduce((sum, s) => sum + getSaleNetRevenue(s), 0));
+  const totalTax = roundMoney(sales.reduce((sum, s) => sum + (s.taxAmount || 0), 0));
   const totalItemCosts = roundMoney(sales.reduce((sum, s) => sum + getSaleCost(s), 0));
   const totalExpenses = roundMoney(expenses.reduce((sum, e) => sum + e.amount, 0));
   const netProfit = roundMoney(revenue - totalItemCosts - totalExpenses);
 
   const lines: string[] = [
     ['Summary', 'Amount', 'Currency'].join(','),
-    ['Total Revenue', revenue.toFixed(2), shop.currencyCode].join(','),
+    ['Net Sales (excl. tax)', revenue.toFixed(2), shop.currencyCode].join(','),
+    ...(totalTax > 0 ? [['Tax Collected', totalTax.toFixed(2), shop.currencyCode].join(',')] : []),
     ['Total Item Costs (COGS)', totalItemCosts.toFixed(2), shop.currencyCode].join(','),
     ['Total Operating Expenses', totalExpenses.toFixed(2), shop.currencyCode].join(','),
     ['Net Profit', netProfit.toFixed(2), shop.currencyCode].join(','),

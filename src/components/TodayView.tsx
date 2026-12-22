@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowRight, Plus, Search } from 'lucide-react';
+import { ArrowRight, Plus, QrCode, Search } from 'lucide-react';
 import { formatMoney } from '../data/currencies';
 import { t } from '../i18n/translations';
 import type { Customer, PaymentStatus, Sale, ShopSettings } from '../types';
@@ -25,6 +25,7 @@ interface TodayViewProps {
   customerSummaries: Map<string, { balance: number; totalSpent: number; orders: number; lastDate: string | null }>;
   hasProducts?: boolean;
   onNewSale: () => void;
+  onReceiveOrder?: () => void;
   onSelectSale: (sale: Sale) => void;
   onOpenCredit: (customerId?: string) => void;
   onOpenProfit: () => void;
@@ -41,6 +42,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
   customerSummaries,
   hasProducts = true,
   onNewSale,
+  onReceiveOrder,
   onSelectSale,
   onOpenCredit,
   onOpenProfit,
@@ -105,14 +107,26 @@ export const TodayView: React.FC<TodayViewProps> = ({
             {settings.shopName || 'My Shop'}
           </h1>
         </div>
-        <button
-          type="button"
-          onClick={onNewSale}
-          className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl bg-[#0F5132] text-white text-sm font-semibold hover:bg-[#0B3D25] active:scale-[0.99] transition whitespace-nowrap shrink-0"
-        >
-          <Plus className="w-4 h-4 shrink-0" />
-          {t(lang, 'new_sale')}
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          {onReceiveOrder && (
+            <button
+              type="button"
+              onClick={onReceiveOrder}
+              className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 py-2.5 rounded-xl border border-gray-200 bg-white text-gray-900 text-sm font-medium hover:bg-gray-50 active:scale-[0.99] transition whitespace-nowrap shrink-0"
+            >
+              <QrCode className="w-4 h-4 shrink-0 text-[#0F5132]" />
+              Scan order
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onNewSale}
+            className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl bg-[#0F5132] text-white text-sm font-semibold hover:bg-[#0B3D25] active:scale-[0.99] transition whitespace-nowrap shrink-0"
+          >
+            <Plus className="w-4 h-4 shrink-0" />
+            {t(lang, 'new_sale')}
+          </button>
+        </div>
       </div>
 
       {sales.length === 0 && onOpenCatalog && onOpenSettings && (

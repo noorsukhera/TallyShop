@@ -2,13 +2,14 @@ import React, { useMemo, useState } from 'react';
 import { Minus, Plus, Trash2, X } from 'lucide-react';
 import { formatMoney, getCurrency, roundMoney } from '../data/currencies';
 import type { NewSaleInput } from '../hooks/useShopStore';
-import type { Customer, PaymentMethod, Product, SaleItem, ShopSettings } from '../types';
+import type { Customer, PaymentMethod, Product, SaleItem, SharedOrderPayload, ShopSettings } from '../types';
 import { ProductImage } from './ProductImage';
 
 interface QuickSaleModalProps {
   settings: ShopSettings;
   products: Product[];
   customers: Customer[];
+  initialOrder?: SharedOrderPayload | null;
   onClose: () => void;
   onSave: (input: NewSaleInput) => void;
 }
@@ -19,6 +20,7 @@ export const QuickSaleModal: React.FC<QuickSaleModalProps> = ({
   settings,
   products,
   customers,
+  initialOrder,
   onClose,
   onSave,
 }) => {
@@ -26,22 +28,51 @@ export const QuickSaleModal: React.FC<QuickSaleModalProps> = ({
   const [entryMode, setEntryMode] = useState<'catalog' | 'custom'>(
     activeProducts.length > 0 ? 'catalog' : 'custom'
   );
-  const [items, setItems] = useState<SaleItem[]>([]);
+  const [items, setItems] = useState<SaleItem[]>(() => {
+    if (!initialOrder) return [];
+    return initialOrder.items.map((oItem) => {
+      const matched =
+        (oItem.id ? products.find((p) => p.id === oItem.id) : undefined) ??
+        products.find((p) => p.name.toLowerCase() === oItem.name.toLowerCase());
+      return {
+        productId: matched?.id,
+        name: matched?.name ?? oItem.name,
+        unitPrice: matched?.price ?? oItem.price,
+        unitCost: typeof matched?.costPrice === 'number' ? matched.costPrice : undefined,
+        quantity: Math.max(1, Math.round(oItem.qty)),
+      };
+    });
+  });
   const [customName, setCustomName] = useState('');
   const [customPrice, setCustomPrice] = useState('');
   const [customCost, setCustomCost] = useState('');
   const [customQty, setCustomQty] = useState('1');
   const [editingCostIdx, setEditingCostIdx] = useState<number | null>(null);
 
-  const [selectedCustomerId, setSelectedCustomerId] = useState('');
-  const [customerName, setCustomerName] = useState('');
-  const [customerPhone, setCustomerPhone] = useState('');
+  const [selectedCustomerId, setSelectedCustomerId] = useState(() => {
+    if (!initialOrder) return '';
+    const match = customers.find(
+      (c) => c.name.toLowerCase() === initialOrder.n.toLowerCase()
+    );
+    return match?.id ?? '';
+  });
+  const [customerName, setCustomerName] = useState(() => {
+    if (!initialOrder || initialOrder.n === 'Walk-in Customer') return '';
+    return initialOrder.n;
+  });
+  const [customerPhone, setCustomerPhone] = useState(() => {
+    if (!initialOrder) return '';
+    const match = customers.find(
+      (c) => c.name.toLowerCase() === initialOrder.n.toLowerCase()
+    );
+    return match?.phone ?? '';
+  });
 
   const [payMode, setPayMode] = useState<PayMode>('paid');
   const [depositInput, setDepositInput] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
   const [discountInput, setDiscountInput] = useState('');
-  const [note, setNote] = useState('');
+  const [note, setNote] = useState(() => initialOrder?.t ?? '');
   const [error, setError] = useState('');
 
   const cur = settings.currencyCode;
@@ -68,9 +99,10 @@ export const QuickSaleModal: React.FC<QuickSaleModalProps> = ({
     () => roundMoney(items.reduce((sum, item) => sum + Math.max(0, item.unitCost ?? 0) * item.quantity, 0)),
     [items]
   );
+  const hasAnyCostSet = items.some((i) => typeof i.unitCost === 'number');
   const hasAnyMissingCost = items.some((i) => i.unitCost === undefined || i.unitCost === null);
-  const estProfit = roundMoney(total - totalCost);
-  const estMarginPct = total > 0 ? Math.round((estProfit / total) * 100) : null;
+  const estProfit = roundMoney(taxable - totalCost);
+  const estMarginPct = taxable > 0 ? Math.round((estProfit / taxable) * 100) : null;
 
   const addCatalogItem = (product: Product) => {
     setError('');
@@ -139,11 +171,16 @@ export const QuickSaleModal: React.FC<QuickSaleModalProps> = ({
   };
 
   const updateQty = (index: number, delta: number) => {
-    setItems((prev) =>
-      prev
+    setItems((prev) => {
+      const next = prev
         .map((item, idx) => (idx === index ? { ...item, quantity: item.quantity + delta } : item))
-        .filter((item) => item.quantity > 0)
-    );
+        .filter((item) => item.quantity > 0);
+      if (next.length !== prev.length && editingCostIdx !== null) {
+        if (editingCostIdx === index) setEditingCostIdx(null);
+        else if (editingCostIdx > index) setEditingCostIdx(editingCostIdx - 1);
+      }
+      return next;
+    });
   };
 
   const handleCustomerPick = (id: string) => {
@@ -192,8 +229,14 @@ export const QuickSaleModal: React.FC<QuickSaleModalProps> = ({
         {/* Header */}
         <div className="px-5 py-3.5 border-b border-gray-200 flex items-center justify-between gap-4 shrink-0">
           <div>
-            <h2 className="text-base font-semibold text-gray-900">Record new sale</h2>
-            <p className="text-xs text-gray-500">Creates a digital receipt and updates stock automatically</p>
+            <h2 className="text-base font-semibold text-gray-900">
+              {initialOrder ? 'Incoming customer order' : 'Record new sale'}
+            </h2>
+            <p className="text-xs text-gray-500">
+              {initialOrder
+                ? 'Loaded directly from customer QR / link — review items and save receipt'
+                : 'Creates a digital receipt and updates stock automatically'}
+            </p>
           </div>
           <button
             type="button"
@@ -552,14 +595,14 @@ export const QuickSaleModal: React.FC<QuickSaleModalProps> = ({
             {items.length > 0 && (
               <div
                 className={`text-[11px] font-medium ${
-                  totalCost > 0
+                  hasAnyCostSet
                     ? estProfit >= 0
                       ? 'text-emerald-700'
                       : 'text-red-700'
                     : 'text-amber-700'
                 }`}
               >
-                {totalCost > 0
+                {hasAnyCostSet
                   ? `Profit ${formatMoney(estProfit, cur)}${estMarginPct !== null ? ` (${estMarginPct}%)` : ''}${hasAnyMissingCost ? ' · partial cost' : ''}`
                   : 'No item cost set yet'}
               </div>

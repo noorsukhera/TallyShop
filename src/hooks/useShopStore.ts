@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { roundMoney } from '../data/currencies';
 import { createSampleShopState, EMPTY_SHOP_STATE } from '../data/seed';
 import type { AppState, Customer, Expense, PaymentMethod, Product, Sale, SaleItem, ShopSettings } from '../types';
-import { generateId, getNextReceiptNumber, getSaleBalance, getSaleCost, hasMissingItemCost } from '../utils/share';
+import { generateId, getNextReceiptNumber, getSaleBalance, getSaleCost, getSaleNetRevenue, hasMissingItemCost } from '../utils/share';
 
 const STORAGE_KEY = 'tallyshop_state_v1';
 
@@ -369,6 +369,8 @@ export function useShopStore() {
         ...parsed,
         settings: { ...parsed.settings, language: parsed.settings.language ?? 'en' },
         expenses: Array.isArray(parsed.expenses) ? parsed.expenses : [],
+        onboardingDone: parsed.onboardingDone ?? true,
+        shopConfigured: parsed.shopConfigured ?? true,
       });
       return true;
     } catch {
@@ -408,6 +410,7 @@ export function useShopStore() {
     const todayKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
     const expenses = state.expenses ?? [];
     let todaySales = 0;
+    let todayNetRevenue = 0;
     let todayCollected = 0;
     let todayCost = 0;
     let todayExpenses = 0;
@@ -421,6 +424,7 @@ export function useShopStore() {
       const key = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
       if (key === todayKey) {
         todaySales = roundMoney(todaySales + s.total);
+        todayNetRevenue = roundMoney(todayNetRevenue + getSaleNetRevenue(s));
         todayCost = roundMoney(todayCost + getSaleCost(s));
         todayOrders += 1;
         if (hasMissingItemCost(s)) todayMissingCostCount += 1;
@@ -443,8 +447,9 @@ export function useShopStore() {
       }
     }
 
-    for (const summary of customerSummaries.values()) {
-      if (summary.balance > 0) openAccounts += 1;
+    const activeCustomerIds = new Set(state.customers.map((c) => c.id));
+    for (const [custId, summary] of customerSummaries.entries()) {
+      if (summary.balance > 0 && activeCustomerIds.has(custId)) openAccounts += 1;
     }
 
     // 7-day trend
@@ -466,7 +471,7 @@ export function useShopStore() {
       const dk = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
       const bucket = daily.find((b) => b.dateKey === dk);
       if (bucket) {
-        bucket.total = roundMoney(bucket.total + s.total);
+        bucket.total = roundMoney(bucket.total + getSaleNetRevenue(s));
         bucket.cost = roundMoney(bucket.cost + getSaleCost(s));
       }
     }
@@ -479,8 +484,8 @@ export function useShopStore() {
       }
     }
 
-    const todayProfit = roundMoney(todaySales - todayCost - todayExpenses);
-    const todayMarginPct = todaySales > 0 ? Math.round((todayProfit / todaySales) * 100) : null;
+    const todayProfit = roundMoney(todayNetRevenue - todayCost - todayExpenses);
+    const todayMarginPct = todayNetRevenue > 0 ? Math.round((todayProfit / todayNetRevenue) * 100) : null;
 
     return {
       todaySales,
@@ -495,7 +500,7 @@ export function useShopStore() {
       openAccounts,
       daily,
     };
-  }, [state.sales, state.expenses, customerSummaries]);
+  }, [state.sales, state.expenses, state.customers, customerSummaries]);
 
   return {
     state,

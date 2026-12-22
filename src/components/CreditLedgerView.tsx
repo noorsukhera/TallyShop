@@ -1,6 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Check, Copy, MessageCircle, Plus, Search, Trash2, UserPlus, X } from 'lucide-react';
-import { formatMoney, getCurrency } from '../data/currencies';
+import { formatMoney, getCurrency, roundMoney } from '../data/currencies';
 import { t } from '../i18n/translations';
 import type { Customer, PaymentMethod, Sale, ShopSettings } from '../types';
 import {
@@ -64,7 +64,7 @@ export const CreditLedgerView: React.FC<CreditLedgerViewProps> = ({
 
   const totalOwed = useMemo(() => {
     let sum = 0;
-    for (const s of customerSummaries.values()) sum += s.balance;
+    for (const s of customerSummaries.values()) sum = roundMoney(sum + s.balance);
     return sum;
   }, [customerSummaries]);
 
@@ -340,6 +340,11 @@ const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({
   );
   const [copiedReminder, setCopiedReminder] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+
+  useEffect(() => {
+    setReminderText(buildReminderText(customer, summary.balance, settings));
+    setPayAmount(summary.balance > 0 ? String(summary.balance) : '');
+  }, [customer, summary.balance, settings]);
 
   const cur = settings.currencyCode;
   const symbol = getCurrency(cur).symbol;

@@ -724,7 +724,7 @@ const ShareCatalogModal: React.FC<ShareCatalogModalProps> = ({
   const [copiedLink, setCopiedLink] = useState(false);
 
   const shareUrl = useMemo(() => {
-    const base = typeof window !== 'undefined' ? `${window.location.origin}${window.location.pathname}` : '';
+    const base = typeof window !== 'undefined' ? `${window.location.origin}/` : '';
     return `${base}${encodeCatalogHash(settings, products)}`;
   }, [settings, products]);
 

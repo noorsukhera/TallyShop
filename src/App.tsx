@@ -11,14 +11,15 @@ import { ProfitView } from './components/ProfitView';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { QuickSaleModal } from './components/QuickSaleModal';
 import { ReceiptModal } from './components/ReceiptModal';
+import { ReceiveOrderModal } from './components/ReceiveOrderModal';
 import { SettingsView } from './components/SettingsView';
 import { SplashScreen } from './components/SplashScreen';
 import { payloadToStorefrontProps, StorefrontView } from './components/StorefrontView';
 import { TodayView } from './components/TodayView';
 import { useShopStore } from './hooks/useShopStore';
 import { getLanguageDir, LANGUAGES, t } from './i18n/translations';
-import type { AppTab, LanguageCode, SharedCatalogPayload } from './types';
-import { decodeCatalogHash } from './utils/share';
+import type { AppTab, LanguageCode, SharedCatalogPayload, SharedOrderPayload } from './types';
+import { decodeCatalogHash, decodeOrderHash } from './utils/share';
 
 const VALID_TABS: AppTab[] = ['today', 'catalog', 'credit', 'profit', 'guide', 'settings'];
 
@@ -64,7 +65,13 @@ const MOBILE_NAV: Array<{
 export default function App() {
   const store = useShopStore();
   const [activeTab, setActiveTab] = useState<AppTab>(getInitialTab);
-  const [showNewSale, setShowNewSale] = useState(false);
+  const [showNewSale, setShowNewSale] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? Boolean(decodeOrderHash(window.location.hash)) : false
+  );
+  const [incomingOrder, setIncomingOrder] = useState<SharedOrderPayload | null>(() =>
+    typeof window !== 'undefined' ? decodeOrderHash(window.location.hash) : null
+  );
+  const [showReceiveOrder, setShowReceiveOrder] = useState(false);
   const [selectedSaleId, setSelectedSaleId] = useState<string | null>(null);
   const [creditFocusId, setCreditFocusId] = useState<string | undefined>(undefined);
   const [legalRoute, setLegalRoute] = useState<'privacy' | 'terms' | null>(getLegalRoute);
@@ -73,7 +80,9 @@ export default function App() {
   );
   const [showSplash, setShowSplash] = useState<boolean>(() =>
     typeof window !== 'undefined'
-      ? !decodeCatalogHash(window.location.hash) && !getLegalRoute()
+      ? !decodeCatalogHash(window.location.hash) &&
+        !decodeOrderHash(window.location.hash) &&
+        !getLegalRoute()
       : true
   );
   const handleSplashDone = useCallback(() => setShowSplash(false), []);
@@ -87,7 +96,13 @@ export default function App() {
 
   useEffect(() => {
     const onHashChange = () => {
-      setSharedCatalog(decodeCatalogHash(window.location.hash));
+      const cat = decodeCatalogHash(window.location.hash);
+      setSharedCatalog(cat);
+      const ord = decodeOrderHash(window.location.hash);
+      if (ord) {
+        setIncomingOrder(ord);
+        setShowNewSale(true);
+      }
     };
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
@@ -129,7 +144,7 @@ export default function App() {
     );
   }
 
-  if (!store.state.onboardingDone) {
+  if (!store.state.onboardingDone && !incomingOrder) {
     return (
       <>
         {showSplash && <SplashScreen onDone={handleSplashDone} />}
@@ -270,7 +285,11 @@ export default function App() {
               metrics={store.metrics}
               customerSummaries={store.customerSummaries}
               hasProducts={store.state.products.length > 0}
-              onNewSale={() => setShowNewSale(true)}
+              onNewSale={() => {
+                setIncomingOrder(null);
+                setShowNewSale(true);
+              }}
+              onReceiveOrder={() => setShowReceiveOrder(true)}
               onSelectSale={(sale) => setSelectedSaleId(sale.id)}
               onOpenCredit={(custId) => {
                 setCreditFocusId(custId);
@@ -374,15 +393,39 @@ export default function App() {
       </nav>
 
       {/* Modals */}
+      {showReceiveOrder && (
+        <ReceiveOrderModal
+          onClose={() => setShowReceiveOrder(false)}
+          onOrderDecoded={(order) => {
+            setShowReceiveOrder(false);
+            setIncomingOrder(order);
+            setShowNewSale(true);
+          }}
+        />
+      )}
+
       {showNewSale && (
         <QuickSaleModal
           settings={store.state.settings}
           products={store.state.products}
           customers={store.state.customers}
-          onClose={() => setShowNewSale(false)}
+          initialOrder={incomingOrder}
+          onClose={() => {
+            setShowNewSale(false);
+            if (incomingOrder) {
+              setIncomingOrder(null);
+              if (window.location.hash.startsWith('#order=')) {
+                window.history.replaceState({}, '', `${window.location.pathname}${window.location.search}`);
+              }
+            }
+          }}
           onSave={(input) => {
             const created = store.recordSale(input);
             setShowNewSale(false);
+            setIncomingOrder(null);
+            if (window.location.hash.startsWith('#order=')) {
+              window.history.replaceState({}, '', `${window.location.pathname}${window.location.search}`);
+            }
             setSelectedSaleId(created.id);
           }}
         />

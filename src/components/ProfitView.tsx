@@ -3,7 +3,7 @@ import { FileSpreadsheet, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import { formatMoney, getCurrency, roundMoney } from '../data/currencies';
 import { t } from '../i18n/translations';
 import type { Expense, ExpenseCategory, PaymentMethod, Sale, ShopSettings } from '../types';
-import { exportProfitCSV, formatShortDate, getSaleCost, hasMissingItemCost } from '../utils/share';
+import { exportProfitCSV, formatShortDate, getLocalDateInputValue, getSaleCost, getSaleNetRevenue, hasMissingItemCost } from '../utils/share';
 
 interface ProfitViewProps {
   settings: ShopSettings;
@@ -75,7 +75,7 @@ export const ProfitView: React.FC<ProfitViewProps> = ({
   );
 
   const revenue = useMemo(
-    () => roundMoney(rangedSales.reduce((sum, s) => sum + s.total, 0)),
+    () => roundMoney(rangedSales.reduce((sum, s) => sum + getSaleNetRevenue(s), 0)),
     [rangedSales]
   );
   const totalItemCosts = useMemo(
@@ -437,13 +437,15 @@ const ExpenseEditorModal: React.FC<ExpenseEditorModalProps> = ({
 }) => {
   const lang = settings.language;
   const symbol = getCurrency(settings.currencyCode).symbol;
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayStr = getLocalDateInputValue();
 
   const [title, setTitle] = useState(initial?.title ?? '');
   const [amount, setAmount] = useState(initial ? String(initial.amount) : '');
   const [category, setCategory] = useState<ExpenseCategory>(initial?.category ?? 'supplies');
   const [method, setMethod] = useState<PaymentMethod>(initial?.method ?? 'cash');
-  const [dateStr, setDateStr] = useState(initial ? initial.date.slice(0, 10) : todayStr);
+  const [dateStr, setDateStr] = useState(
+    initial ? getLocalDateInputValue(new Date(initial.date)) : todayStr
+  );
   const [note, setNote] = useState(initial?.note ?? '');
   const [error, setError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);

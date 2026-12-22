@@ -128,3 +128,17 @@ export interface SharedCatalogPayload {
     desc?: string;
   }>;
 }
+
+export interface SharedOrderPayload {
+  s?: string; // shopName
+  n: string; // buyerName
+  t?: string; // note / address
+  c: string; // currencyCode
+  items: Array<{
+    id?: string;
+    name: string;
+    price: number;
+    qty: number;
+  }>;
+}
+

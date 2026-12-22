@@ -1,8 +1,9 @@
-import React, { useMemo, useState } from 'react';
-import { ArrowLeft, Check, Copy, MessageCircle, Minus, Plus, ShoppingBag } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import QRCode from 'qrcode';
+import { ArrowLeft, Check, Copy, MessageCircle, Minus, Plus, QrCode, Share2, ShoppingBag, X } from 'lucide-react';
 import { formatMoney } from '../data/currencies';
-import type { SharedCatalogPayload } from '../types';
-import { buildWhatsAppUrl, copyToClipboard } from '../utils/share';
+import type { SharedCatalogPayload, SharedOrderPayload } from '../types';
+import { buildWhatsAppUrl, copyToClipboard, encodeOrderHash } from '../utils/share';
 import { BrandMark } from './BrandLogo';
 import { ProductImage } from './ProductImage';
 
@@ -60,6 +61,9 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
   const [buyerName, setBuyerName] = useState('');
   const [buyerNote, setBuyerNote] = useState('');
   const [copied, setCopied] = useState(false);
+  const [showOrderQr, setShowOrderQr] = useState(false);
+  const [orderQrDataUrl, setOrderQrDataUrl] = useState('');
+  const [copiedLink, setCopiedLink] = useState(false);
 
   const categories = useMemo(() => {
     const set = new Set<string>();
@@ -84,6 +88,46 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
     [cartRows]
   );
 
+  const orderPayload: SharedOrderPayload = useMemo(
+    () => ({
+      s: shopName,
+      n: buyerName.trim() || 'Walk-in Customer',
+      t: buyerNote.trim() || undefined,
+      c: currencyCode,
+      items: cartRows.map((r) => ({
+        id: r.item.id,
+        name: r.item.name,
+        price: r.item.price,
+        qty: r.qty,
+      })),
+    }),
+    [shopName, buyerName, buyerNote, currencyCode, cartRows]
+  );
+
+  const orderUrl = useMemo(() => {
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    return `${origin}/${encodeOrderHash(orderPayload)}`;
+  }, [orderPayload]);
+
+  useEffect(() => {
+    if (!showOrderQr || cartRows.length === 0) return;
+    let active = true;
+    QRCode.toDataURL(orderUrl, {
+      width: 260,
+      margin: 2,
+      color: { dark: '#0F5132', light: '#FFFFFF' },
+    })
+      .then((url) => {
+        if (active) setOrderQrDataUrl(url);
+      })
+      .catch(() => {
+        if (active) setOrderQrDataUrl('');
+      });
+    return () => {
+      active = false;
+    };
+  }, [showOrderQr, orderUrl, cartRows.length]);
+
   const adjust = (id: string, delta: number) => {
     setCart((prev) => {
       const next = Math.max(0, (prev[id] ?? 0) + delta);
@@ -106,6 +150,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
     ];
     if (buyerName.trim()) lines.push(`Name: ${buyerName.trim()}`);
     if (buyerNote.trim()) lines.push(`Note / address: ${buyerNote.trim()}`);
+    lines.push('', `Open in TallyShop: ${orderUrl}`);
     return lines.join('\n');
   };
 
@@ -115,6 +160,30 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1800);
     }
+  };
+
+  const handleCopyOrderLink = async () => {
+    const ok = await copyToClipboard(orderUrl);
+    if (ok) {
+      setCopiedLink(true);
+      window.setTimeout(() => setCopiedLink(false), 1800);
+    }
+  };
+
+  const handleShareOrder = async () => {
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: `Order for ${shopName}`,
+          text: `${orderPayload.n} — ${totalCount} ${totalCount === 1 ? 'item' : 'items'} (${formatMoney(totalAmount, currencyCode)})`,
+          url: orderUrl,
+        });
+        return;
+      } catch {
+        // User cancelled or share failed; fall back to copy
+      }
+    }
+    await handleCopyOrderLink();
   };
 
   const handleWhatsAppOrder = () => {
@@ -137,7 +206,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
       <header className="bg-white border border-gray-200 rounded-2xl p-5 sm:p-6">
         <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-gray-900">{shopName}</h1>
         <p className="mt-1 text-sm text-gray-600">
-          {[location, phone].filter(Boolean).join(' · ') || 'Tap items below to build your order message.'}
+          {[location, phone].filter(Boolean).join(' · ') || 'Tap items below to build your order.'}
         </p>
         {paymentInstructions && (
           <p className="mt-2 text-xs text-gray-500">Payment: {paymentInstructions}</p>
@@ -255,35 +324,101 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
               type="text"
               value={buyerNote}
               onChange={(e) => setBuyerNote(e.target.value)}
-              placeholder="Pickup time or delivery note"
+              placeholder="Table #, pickup time, or note"
               className="w-full min-h-[42px] px-3 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0F5132]/25 focus:border-[#0F5132]"
             />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={() => setShowOrderQr(true)}
+              className="inline-flex items-center justify-center gap-2 min-h-[46px] px-5 rounded-xl bg-[#0F5132] text-white text-sm font-semibold hover:bg-[#0B3D25]"
+            >
+              <QrCode className="w-4 h-4 shrink-0" />
+              Show Order QR (Offline)
+            </button>
+            <button
+              type="button"
+              onClick={handleShareOrder}
+              className="inline-flex items-center justify-center gap-2 min-h-[46px] px-5 rounded-xl border border-[#0F5132]/30 bg-[#0F5132]/[0.05] text-[#0F5132] text-sm font-semibold hover:bg-[#0F5132]/10"
+            >
+              {copiedLink ? <Check className="w-4 h-4 shrink-0" /> : <Share2 className="w-4 h-4 shrink-0" />}
+              {copiedLink ? 'Order link copied' : 'Send link to TallyShop'}
+            </button>
           </div>
 
           <div className="flex flex-col sm:flex-row gap-2.5">
             <button
               type="button"
               onClick={handleWhatsAppOrder}
-              className="flex-1 inline-flex items-center justify-center gap-2 min-h-[46px] px-5 rounded-xl bg-[#0F5132] text-white text-sm font-semibold hover:bg-[#0B3D25]"
+              className="flex-1 inline-flex items-center justify-center gap-2 min-h-[42px] px-4 rounded-xl border border-gray-200 bg-white text-gray-800 text-xs font-medium hover:bg-gray-50"
             >
-              <MessageCircle className="w-4 h-4" />
-              Send order on WhatsApp
+              <MessageCircle className="w-4 h-4 shrink-0" />
+              Send on WhatsApp
             </button>
             <button
               type="button"
               onClick={handleCopyOrder}
-              className="inline-flex items-center justify-center gap-2 min-h-[46px] px-5 rounded-xl border border-gray-200 bg-white text-gray-900 text-sm font-medium hover:bg-gray-50"
+              className="inline-flex items-center justify-center gap-2 min-h-[42px] px-4 rounded-xl border border-gray-200 bg-white text-gray-700 text-xs font-medium hover:bg-gray-50"
             >
-              {copied ? <Check className="w-4 h-4 text-emerald-700" /> : <Copy className="w-4 h-4" />}
-              {copied ? 'Copied order' : 'Copy order message'}
+              {copied ? <Check className="w-4 h-4 text-emerald-700 shrink-0" /> : <Copy className="w-4 h-4 shrink-0" />}
+              {copied ? 'Copied text' : 'Copy text'}
             </button>
+          </div>
+        </div>
+      )}
+
+      {showOrderQr && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 p-0 sm:p-4">
+          <div className="w-full sm:max-w-sm bg-white rounded-t-2xl sm:rounded-2xl shadow-xl border border-gray-200 overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-gray-200 flex items-center justify-between">
+              <h2 className="text-base font-semibold text-gray-900">Show QR to shopkeeper</h2>
+              <button
+                type="button"
+                onClick={() => setShowOrderQr(false)}
+                aria-label="Close"
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-5 space-y-4 text-center">
+              <p className="text-xs text-gray-600">
+                No WhatsApp or internet needed. Let <strong>{shopName}</strong> scan this QR code inside TallyShop to load your order directly.
+              </p>
+              {orderQrDataUrl ? (
+                <div className="inline-flex flex-col items-center p-3 bg-white border border-gray-200 rounded-2xl">
+                  <img
+                    src={orderQrDataUrl}
+                    alt="Customer order QR code"
+                    className="w-56 h-56 rounded-lg"
+                  />
+                </div>
+              ) : (
+                <div className="h-56 flex items-center justify-center text-xs text-gray-400">
+                  Generating QR code...
+                </div>
+              )}
+              <div className="text-sm font-semibold text-gray-900 font-mono tabular-nums">
+                {totalCount} {totalCount === 1 ? 'item' : 'items'} · {formatMoney(totalAmount, currencyCode)}
+              </div>
+              <button
+                type="button"
+                onClick={handleCopyOrderLink}
+                className="w-full inline-flex items-center justify-center gap-2 min-h-[42px] rounded-xl border border-gray-200 text-xs font-medium text-gray-800 hover:bg-gray-50"
+              >
+                {copiedLink ? <Check className="w-4 h-4 text-emerald-700" /> : <Copy className="w-4 h-4" />}
+                {copiedLink ? 'Order link copied' : 'Copy order link'}
+              </button>
+            </div>
           </div>
         </div>
       )}
 
       <p className="flex items-center justify-center gap-1.5 text-xs text-gray-400">
         <BrandMark size={16} />
-        Powered by TallyShop — Free pocket catalog for small sellers
+        Powered by TallyShop — Offline pocket catalog
       </p>
     </div>
   );
